@@ -31,11 +31,17 @@ body{display:flex;align-items:center;justify-content:center;background:var(--bg)
 .l{left:10%;top:50%;transform:translateY(-50%)}.rt{right:10%;top:50%;transform:translateY(-50%)}
 #ytw{display:none;flex:1;min-height:0;background:#000}#ytw iframe{width:100%;height:100%;border:0}#ttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:.6em}
 .ic{display:flex;align-items:center}#sr{width:1.05em;height:1.05em;margin-left:.55em;cursor:pointer}.sq{padding:.8em}.sq input{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:.45em;border:1px solid #0006;border-radius:.4em;background:#fff;color:#000}.sq button{margin-top:.6em;font:inherit;font-weight:700;padding:.4em 1.1em;border:0;border-radius:.4em;background:var(--hi);color:#fff}
+#md{font-size:.7em;font-weight:700;border:1px solid currentColor;border-radius:.4em;padding:.05em .35em;margin-right:.55em;cursor:pointer}#md:empty{display:none}
+#ytw{position:relative;overflow:hidden}#art,#ly{display:none}
+#ytw.au #art{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.4)}
+#ytw.au #ly{display:flex;flex-direction:column;justify-content:center;align-items:center;position:absolute;inset:0;padding:.5em .8em 4.6em;box-sizing:border-box;text-align:center;color:#fff;text-shadow:0 1px 3px #000;overflow:auto}
+#ytw.au iframe{position:absolute;right:.4em;bottom:.4em;width:34%;height:auto;aspect-ratio:16/9;z-index:3;border-radius:.3em}
+.ly-l{font-size:.9em;opacity:.7;margin:.15em 0}.ly-c{font-size:1.15em;font-weight:700;margin:.2em 0}
 </style>
 </head>
 <body>
 <div id="pod">
-  <div id="lcd"><div id="hdr"><span id="ttl"></span><span class="ic"><span id="pp"></span><svg id="sr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" role="button" aria-label="Search"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></span></div><div id="body"></div><div id="ytw"><div id="yt"></div></div></div>
+  <div id="lcd"><div id="hdr"><span id="ttl"></span><span class="ic"><span id="md" role="button" aria-label="Switch audio or video"></span><span id="pp"></span><svg id="sr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" role="button" aria-label="Search"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></span></div><div id="body"></div><div id="ytw"><img id="art" alt=""><div id="ly"></div><div id="yt"></div></div></div>
   <div id="wheel"><span class="t">MENU</span><span class="b">▶❚❚</span><span class="l">◀◀</span><span class="rt">▶▶</span></div>
 </div>
 <input type="file" id="f" accept="audio/*" multiple hidden>
@@ -112,6 +118,35 @@ function ytLoad(){
   });
   return ypP;
 }
+const lyC={};let lyr={id:null,syn:null,plain:'',st:''},lyI=-2;
+const clean=t=>t.replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g,' ').replace(/\b(official|music video|lyric video|lyrics|audio|video|hd|4k|remastered)\b/gi,' ').replace(/\s+/g,' ').trim();
+async function loadLyr(t){
+  if(lyr.id==t.yt)return;
+  if(lyC[t.yt]){lyr=lyC[t.yt];lyI=-2;return}
+  lyr={id:t.yt,syn:null,plain:'',st:'Searching lyrics…'};lyI=-2;const me=lyr;
+  try{
+    let q=clean(t.title);
+    if(!/ - /.test(t.title))q=clean(t.artist.replace(/ - Topic|VEVO/gi,''))+' '+q;
+    const r=await (await fetch('https://lrclib.net/api/search?q='+encodeURIComponent(q.replace(/ - /g,' ')))).json();
+    const h=Array.isArray(r)&&(r.find(x=>x.syncedLyrics)||r.find(x=>x.plainLyrics));
+    if(h&&h.syncedLyrics)me.syn=h.syncedLyrics.split('\n').map(l=>{const m=l.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);return m?{t:Number(m[1])*60+Number(m[2]),s:m[3]}:null}).filter(x=>x&&x.s);
+    else if(h)me.plain=h.plainLyrics||'';
+    me.st=(me.syn&&me.syn.length)||me.plain?'':'No lyrics found';
+  }catch(e){me.st='Lyrics unavailable'}
+  lyC[t.yt]=me;lyI=-2;
+}
+function updLy(){
+  const ly=$('#ly');if(!ly||!yp||!yp.getCurrentTime)return;
+  if(lyr.syn&&lyr.syn.length){
+    const tm=yp.getCurrentTime();let i=-1;
+    for(let k=0;k<lyr.syn.length&&lyr.syn[k].t<=tm;k++)i=k;
+    if(i==lyI)return;lyI=i;ly.style.justifyContent='';
+    ly.innerHTML=[i-1,i,i+1,i+2].filter(k=>k>=0&&k<lyr.syn.length).map(k=>`<div class="${k==i?'ly-c':'ly-l'}">${esc(lyr.syn[k].s)}</div>`).join('')||'<div class="ly-l">♪</div>';
+  }else if(lyr.plain){
+    if(lyI!=-3){lyI=-3;ly.style.justifyContent='flex-start';ly.innerHTML='<div class="ly-l" style="white-space:pre-line">'+esc(lyr.plain)+'</div>'}
+    const d=yp.getDuration();ly.scrollTop=d?yp.getCurrentTime()/d*(ly.scrollHeight-ly.clientHeight):0;
+  }else if(lyI!=-4){lyI=-4;ly.style.justifyContent='';ly.innerHTML='<div class="ly-l">'+esc(lyr.st||'')+'</div>'}
+}
 function doSearch(q){q=q.trim();if(!q)return;stack.pop();loadYt(q,'search?type=video&videoEmbeddable=true&q='+encodeURIComponent(q))}
 const dec=x=>{const e=document.createElement('textarea');e.innerHTML=x;return e.value};
 async function loadYt(title,path){
@@ -140,8 +175,8 @@ q:()=>({t:'Search',custom:1,
   init(){const i=$('#qi');i.addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Enter')doSearch(i.value)});$('#qb').onclick=()=>doSearch(i.value);setTimeout(()=>i.focus(),60)},
   sel(){const i=$('#qi');if(i)doSearch(i.value)}}),
 ex:()=>({t:'Extras',i:[['Clock',()=>go('ck')],['Stopwatch',()=>go('sw')]]}),
-set:()=>({t:'Settings',i:[['Theme: '+(opt.dark?'Dark':'Light'),()=>flip('dark'),0],['Click sound: '+(opt.click?'On':'Off'),()=>flip('click'),0],['Haptics: '+(opt.hap?'On':'Off'),()=>flip('hap'),0],['Jamendo ID: '+(opt.jid?'set':'none'),()=>{const v=prompt('Jamendo client ID',opt.jid||'');if(v!=null){opt.jid=v.trim();save();render()}},0],['YouTube key: '+(opt.ykey?'set':'none'),()=>{const v=prompt('YouTube Data API key',opt.ykey||'');if(v!=null){opt.ykey=v.trim();save();render()}},0]]}),
-np:()=>{const t=queue[cur];if(t&&t.yt)return{t:t.title,custom:1,sel:pp,html:''};return{t:'Now Playing',custom:1,sel:pp,
+set:()=>({t:'Settings',i:[['Theme: '+(opt.dark?'Dark':'Light'),()=>flip('dark'),0],['Click sound: '+(opt.click?'On':'Off'),()=>flip('click'),0],['Haptics: '+(opt.hap?'On':'Off'),()=>flip('hap'),0],['Jamendo ID: '+(opt.jid?'set':'none'),()=>{const v=prompt('Jamendo client ID',opt.jid||'');if(v!=null){opt.jid=v.trim();save();render()}},0],['YouTube key: '+(opt.ykey?'set':'none'),()=>{const v=prompt('YouTube Data API key',opt.ykey||'');if(v!=null){opt.ykey=v.trim();save();render()}},0],['YouTube player: '+(opt.aud?'Audio':'Video'),()=>flip('aud'),0]]}),
+np:()=>{const t=queue[cur];if(t&&t.yt)return{t:t.title,custom:1,sel:pp,html:'',ms:300,tick:updLy};return{t:'Now Playing',custom:1,sel:pp,
   html:`<div class="np"><div class="big">${t?esc(t.title):'Nothing playing'}</div><div>${t?esc(t.artist):'Pick a song in Music'}</div><div class="bar"><i id="pb"></i></div><div class="tm"><span id="e">0:00</span><span id="rm">-0:00</span></div><div class="tm"><span>Volume</span></div><div class="bar"><i id="vb"></i></div></div>`,
   tick(){const d=au.duration;$('#pb').style.width=(d?au.currentTime/d*100:0)+'%';$('#e').textContent=f(au.currentTime);$('#rm').textContent='-'+f(d-au.currentTime);$('#vb').style.width=au.volume*100+'%'}}},
 ck:()=>({t:'Clock',custom:1,html:'<div class="clk" id="ck"></div>',tick(){$('#ck').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}}),
@@ -156,6 +191,9 @@ function render(){
   const b=$('#body'),tq=queue[cur],yv=c.n=='np'&&tq&&tq.yt;
   $('#ytw').style.display=yv?'block':'none';b.style.display=yv?'none':'block';
   if(!yv&&yp&&tq&&tq.yt&&yp.pauseVideo)yp.pauseVideo();
+  $('#md').textContent=tq&&tq.yt?(opt.aud?'AUD':'VID'):'';
+  $('#ytw').classList.toggle('au',!!opt.aud);
+  if(yv){const a=$('#art'),u='https://i.ytimg.com/vi/'+tq.yt+'/mqdefault.jpg';if(a.getAttribute('src')!=u)a.src=u;loadLyr(tq).then(()=>{lyI=-2})}
   if(cs.custom){b.innerHTML=cs.html;if(cs.init)cs.init();if(cs.tick){cs.tick();tm=setInterval(cs.tick,cs.ms||250)}return}
   items=cs.i;c.s=Math.min(c.s,items.length-1);
   b.innerHTML=items.map((x,i)=>`<div class="r${i==c.s?' on':''}"><span>${esc(x[0])}</span>${x[2]===0?'':'<b>›</b>'}</div>`).join('');
@@ -201,6 +239,7 @@ addEventListener('keydown',e=>{
   else if(k==' '){e.preventDefault();pp()}else if(k=='ArrowRight')nxt();else if(k=='ArrowLeft')bPrev();
 });
 $('#sr').onclick=()=>{if(top().n!='q')go('q')};
+$('#md').onclick=()=>flip('aud');
 theme();render();
 })();
 </script>
